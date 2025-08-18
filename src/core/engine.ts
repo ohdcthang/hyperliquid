@@ -12,15 +12,17 @@ export interface HyperliquidConfig {
 }
 
 export class Hyperliquid {
-  public info: InfoAPI;
+  static _instance: Hyperliquid | null = null
   private enableWs: boolean;
   private _initialized: boolean = false;
   private _initializing: Promise<void> | null = null;
+  private baseUrl: string;
+  private rateLimiter: RateLimiter;
+
+  public info: InfoAPI;
   public ws: WebSocketClient;
   public subscriptions: WebSocketSubscriptions;
   public symbolConversion: SymbolConversion;
-  private baseUrl: string;
-  private rateLimiter: RateLimiter;
 
   constructor(params: HyperliquidConfig = {}) {
     const {
@@ -32,10 +34,7 @@ export class Hyperliquid {
     } = params;
 
     this.enableWs = enableWs;
-    console.log(
-      '🚀 ~ Hyperliquid ~ constructor ~ this.enableWs:',
-      this.enableWs
-    );
+
     this.baseUrl = testnet ? BASE_URLS.TESTNET : BASE_URLS.PRODUCTION;
     this.rateLimiter = new RateLimiter();
 
@@ -66,6 +65,16 @@ export class Hyperliquid {
     }
   }
 
+  static createInstane(params: HyperliquidConfig): Hyperliquid {
+    if (Hyperliquid._instance) {
+      return Hyperliquid._instance;
+    }
+    const instance = new Hyperliquid(params);
+    Hyperliquid._instance = instance;
+    return instance;
+  }
+
+  
   public async connect(): Promise<void> {
     if (!this._initialized) {
       if (!this._initializing) {
@@ -85,7 +94,7 @@ export class Hyperliquid {
       // Connect WebSocket if enabled
       if (this.enableWs) {
         try {
-          await this.ws.connect();
+          await this.ws?.connect();
           //@ts-expect-error
         } catch (wsError: unknown) {
           const errorMessage =

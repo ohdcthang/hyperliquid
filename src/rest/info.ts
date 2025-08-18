@@ -1,6 +1,6 @@
 import { ENDPOINTS } from '../constants';
 import { Hyperliquid } from '../core';
-import { CandleSnapshot } from '../types';
+import { AllMids, CandleSnapshot, L2Book } from '../types';
 import { HttpApi, RateLimiter, SymbolConversion } from '../utils';
 import { GeneralInfoAPI } from './api';
 
@@ -38,5 +38,20 @@ export class InfoAPI {
       endTime,
       rawResponse
     );
+  }
+
+  async getL2Book(
+    coin: string,
+    rawResponse: boolean = false,
+    nSigFigs: number = 5,
+    mantissa?: number
+  ): Promise<L2Book> {
+    await this.parent.ensureInitialized();
+    return this.generalAPI.getL2Book(coin, rawResponse, nSigFigs, mantissa);
+  }
+
+  async getAllMids(rawResponse: boolean = false): Promise<AllMids> {
+    await this.parent.ensureInitialized();
+    return this.generalAPI.getAllMids(rawResponse);
   }
 }

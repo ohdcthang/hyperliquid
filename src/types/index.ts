@@ -67,6 +67,39 @@ export type Meta = {
   }[];
 };
 
+export interface WsLevel {
+  px: string;
+  sz: string;
+  n: number;
+}
+export interface WsBook {
+  coin: string;
+  levels: [Array<WsLevel>, Array<WsLevel>];
+  time: number;
+}
+
 export type MetaAndAssetCtxs = [Meta, AssetCtx[]];
 
 export type CandleSnapshot = Candle[];
+
+export interface L2Book {
+  levels: [
+    {
+      px: string;
+      sz: string;
+      n: number;
+    }[],
+    {
+      px: string;
+      sz: string;
+      n: number;
+    }[],
+  ];
+}
+
+export interface AllMids {
+  [coin: string]: string;
+}
+
+
+

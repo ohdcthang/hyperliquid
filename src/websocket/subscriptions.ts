@@ -1,4 +1,4 @@
-import { Candle } from '../types';
+import { AllMids, Candle, WsBook } from '../types';
 import { SymbolConversion } from '../utils';
 import { WebSocketClient } from './connection';
 
@@ -64,6 +64,87 @@ export class WebSocketSubscriptions {
     });
   }
 
+  async subscribeToL2Book(
+    coin: string,
+    callback: (data: WsBook & { coin: string }) => void
+  ): Promise<void> {
+    const convertedCoin = await this.symbolConversion.convertSymbol(coin, 'reverse');
+    const subscriptionKey = this.getSubscriptionKey('l2Book', { coin: convertedCoin });
+
+    if (this.activeSubscriptions.has(subscriptionKey)) {
+      await this.unsubscribeFromL2Book(coin);
+    }
+
+    this.addSubscriptionCallback(subscriptionKey, callback);
+
+    const messageHandler = async (message: any) => {
+      if (message.channel === 'l2Book' && message.data.coin === convertedCoin) {
+        message = await this.symbolConversion.convertSymbolsInObject(message, ['coin']);
+        callback(message.data);
+      }
+    };
+
+    (callback as any).__messageHandler = messageHandler;
+    this.ws.on('message', messageHandler);
+    await this.subscribe({ type: 'l2Book', coin: convertedCoin });
+  }
+
+  async subscribeToAllMids(callback: (data: AllMids) => void): Promise<void> {
+    if (typeof callback !== 'function') {
+      throw new Error('Callback must be a function');
+    }
+
+    const subscriptionKey = this.getSubscriptionKey('allMids');
+
+    // Remove existing subscription if any
+    if (this.activeSubscriptions.has(subscriptionKey)) {
+      await this.unsubscribeFromAllMids();
+    }
+
+    this.addSubscriptionCallback(subscriptionKey, callback);
+
+    const messageHandler = async (message: any) => {
+      if (message.channel === 'allMids') {
+        if (message.data.mids) {
+          const convertedData: AllMids = {};
+          for (const [key, value] of Object.entries(message.data.mids)) {
+            const convertedKey = await this.symbolConversion.convertSymbol(key);
+            const convertedValue = this.symbolConversion.convertToNumber(value);
+            convertedData[convertedKey] = convertedValue;
+          }
+          callback(convertedData);
+        }
+      }
+    };
+
+    (callback as any).__messageHandler = messageHandler;
+    this.ws.on('message', messageHandler);
+    await this.subscribe({ type: 'allMids' });
+  }
+
+  async subscribeToTrades(coin: string, callback: (data: any) => void): Promise<void> {
+    const convertedCoin = await this.symbolConversion.convertSymbol(coin, 'reverse');
+    const subscriptionKey = this.getSubscriptionKey('trades', { coin: convertedCoin });
+
+    if (this.activeSubscriptions.has(subscriptionKey)) {
+      await this.unsubscribeFromTrades(coin);
+    }
+
+    this.addSubscriptionCallback(subscriptionKey, callback);
+
+    const messageHandler = async (message: any) => {
+      if (message.channel === 'trades' && message.data[0].coin === convertedCoin) {
+        message = await this.symbolConversion.convertSymbolsInObject(message, ['coin']);
+        callback(message.data);
+      }
+    };
+
+    (callback as any).__messageHandler = messageHandler;
+    this.ws.on('message', messageHandler);
+    await this.subscribe({ type: 'trades', coin: convertedCoin });
+  }
+
+
   private async subscribe(subscription: { type: string; [key: string]: any }): Promise<void> {
     // Check if we can add another subscription
     if (!this.ws.incrementSubscriptionCount()) {
@@ -86,6 +167,24 @@ export class WebSocketSubscriptions {
     }
   }
 
+  async unsubscribeFromL2Book(coin: string): Promise<void> {
+    const convertedCoin = await this.symbolConversion.convertSymbol(coin, 'reverse');
+    const subscriptionKey = this.getSubscriptionKey('l2Book', { coin: convertedCoin });
+    const callbacks = this.activeSubscriptions.get(subscriptionKey);
+
+    if (callbacks) {
+      for (const callback of callbacks) {
+        const messageHandler = (callback as any).__messageHandler;
+        if (messageHandler) {
+          this.ws.removeListener('message', messageHandler);
+          delete (callback as any).__messageHandler;
+        }
+      }
+      this.activeSubscriptions.delete(subscriptionKey);
+    }
+
+    await this.unsubscribe({ type: 'l2Book', coin: convertedCoin });
+  }
 
   private async unsubscribe(subscription: { type: string; [key: string]: any }): Promise<void> {
     const convertedSubscription = await this.symbolConversion.convertSymbolsInObject(subscription);
@@ -140,5 +239,43 @@ export class WebSocketSubscriptions {
     }
 
     console.log('Resubscription complete');
+  }
+
+  async unsubscribeFromAllMids(): Promise<void> {
+    const subscriptionKey = this.getSubscriptionKey('allMids');
+    const callbacks = this.activeSubscriptions.get(subscriptionKey);
+
+    if (callbacks) {
+      for (const callback of callbacks) {
+        const messageHandler = (callback as any).__messageHandler;
+        if (messageHandler) {
+          this.ws.removeListener('message', messageHandler);
+          delete (callback as any).__messageHandler;
+        }
+      }
+      this.activeSubscriptions.delete(subscriptionKey);
+    }
+
+    await this.unsubscribe({ type: 'allMids' });
+  }
+
+
+  async unsubscribeFromTrades(coin: string): Promise<void> {
+    const convertedCoin = await this.symbolConversion.convertSymbol(coin, 'reverse');
+    const subscriptionKey = this.getSubscriptionKey('trades', { coin: convertedCoin });
+    const callbacks = this.activeSubscriptions.get(subscriptionKey);
+
+    if (callbacks) {
+      for (const callback of callbacks) {
+        const messageHandler = (callback as any).__messageHandler;
+        if (messageHandler) {
+          this.ws.removeListener('message', messageHandler);
+          delete (callback as any).__messageHandler;
+        }
+      }
+      this.activeSubscriptions.delete(subscriptionKey);
+    }
+
+    await this.unsubscribe({ type: 'trades', coin: convertedCoin });
   }
 }
